@@ -31,7 +31,7 @@ if [ -z "$version" ]; then
     exit 1
 fi
 
-for channels in 2 16 64 128 256; do
+for channels in 2 8 16 64 128 256; do
     # Env
     ch=$channels"ch"
     driverVartiantName=$driverName$ch
@@ -67,13 +67,13 @@ for channels in 2 16 64 128 256; do
       Installer/root/$driverBundleName
     
     # Create package with pkgbuild
-    chmod 755 Installer/Scripts/preinstall
-    chmod 755 Installer/Scripts/postinstall
+    chmod 755 Installer/scripts/preinstall
+    chmod 755 Installer/scripts/postinstall
     
     pkgbuild \
       --sign $devTeamID \
       --root Installer/root \
-      --scripts Installer/Scripts \
+      --scripts Installer/scripts \
       --install-location /Library/Audio/Plug-Ins/HAL \
       "Installer/$driverName.pkg"
     rm -r Installer/root
