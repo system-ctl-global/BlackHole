@@ -252,6 +252,31 @@ struct ObjectInfo {
 #define                             kWaveCast_PropertyChannelCount      'wcch'
 #define                             kWaveCast_ChannelCountStorageKey    CFSTR("channel count")
 
+//	WaveCast: default speaker labels, in the bed order the app routes 1:1 by default
+//	(kAudioChannelLayoutTag_Atmos_7_1_4 / _9_1_6). Up to 12 channels → the 7.1.4 prefix,
+//	more → the 9.1.6 prefix. Both start L R C LFE Ls Rs Rls Rrs, so stereo / 5.1 / 7.1
+//	players land on the same channels either way. Channels past the table are discrete.
+static const AudioChannelLabel kWaveCast_Labels_714[] = {
+	kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_LFEScreen,
+	kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight,
+	kAudioChannelLabel_VerticalHeightLeft, kAudioChannelLabel_VerticalHeightRight, kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_RightTopRear,
+};
+static const AudioChannelLabel kWaveCast_Labels_916[] = {
+	kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_LFEScreen,
+	kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight,
+	kAudioChannelLabel_LeftWide, kAudioChannelLabel_RightWide, kAudioChannelLabel_VerticalHeightLeft, kAudioChannelLabel_VerticalHeightRight,
+	kAudioChannelLabel_LeftTopMiddle, kAudioChannelLabel_RightTopMiddle, kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_RightTopRear,
+};
+
+static AudioChannelLabel WaveCast_DefaultLabel(UInt32 inChannelCount, UInt32 inIndex)
+{
+	const Boolean theUse916 = inChannelCount > sizeof(kWaveCast_Labels_714) / sizeof(kWaveCast_Labels_714[0]);
+	const AudioChannelLabel* theTable = theUse916 ? kWaveCast_Labels_916 : kWaveCast_Labels_714;
+	const UInt32 theTableSize = theUse916 ? sizeof(kWaveCast_Labels_916) / sizeof(kWaveCast_Labels_916[0])
+	                                      : sizeof(kWaveCast_Labels_714) / sizeof(kWaveCast_Labels_714[0]);
+	return inIndex < theTableSize ? theTable[inIndex] : (kAudioChannelLabel_Discrete_0 | inIndex);
+}
+
 #ifndef kEnableVolumeControl
 #define                             kEnableVolumeControl                 true
 #endif
@@ -2911,7 +2936,7 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 
 		case kAudioDevicePropertyPreferredChannelLayout:
 			//	This property returns the default AudioChannelLayout to use for the device
-			//	by default. For this device, we return a stereo ACL.
+			//	by default. WaveCast: labelled in Atmos bed order, see WaveCast_DefaultLabel().
 			{
 				//	calculate how big the
 				UInt32 theACLSize = offsetof(AudioChannelLayout, mChannelDescriptions) + (gChannelCount * sizeof(AudioChannelDescription));
@@ -2921,7 +2946,7 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = gChannelCount;
 				for(theItemIndex = 0; theItemIndex < gChannelCount; ++theItemIndex)
 				{
-					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = kAudioChannelLabel_Left + theItemIndex;
+					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = WaveCast_DefaultLabel(gChannelCount, theItemIndex);
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelFlags = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[0] = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[1] = 0;
