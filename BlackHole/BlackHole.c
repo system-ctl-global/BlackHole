@@ -16,6 +16,7 @@
 #include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <sys/syslog.h>
 #include <Accelerate/Accelerate.h>
@@ -282,6 +283,13 @@ static Float64                      gDevice_SampleRate                  = 48000.
 static Float64                      gDevice_RequestedSampleRate         = 0.0;
 static UInt32                       gChannelCount                       = kDefault_Channels;
 static UInt32                       gRequestedChannelCount              = kDefault_Channels;
+//	WaveCast: interleave stride DoIOOperation uses, one per device. Device and Device2 share the
+//	streams and gChannelCount, but the HAL reconfigures (and stops IO on) one device at a time.
+//	Each device's stride changes only in its own PerformDeviceConfigurationChange, so it always
+//	matches the buffers the HAL hands that device, and a client still running on the other device
+//	can't overrun them. Atomic: written under gPlugIn_StateMutex, read lock-free on the IO thread.
+static _Atomic UInt32               gDevice_IOChannelCount              = kDefault_Channels;
+static _Atomic UInt32               gDevice2_IOChannelCount             = kDefault_Channels;
 static UInt64                       gDevice_IOIsRunning                 = 0;
 static UInt64                       gDevice2_IOIsRunning                = 0;
 static const UInt32                 kDevice_RingBufferSize              = 16384;
@@ -806,6 +814,8 @@ static OSStatus	BlackHole_Initialize(AudioServerPlugInDriverRef inDriver, AudioS
 			if(theValue >= 1 && theValue <= kNumber_Of_Channels)
 			{
 				gChannelCount = gRequestedChannelCount = (UInt32)theValue;
+				atomic_store_explicit(&gDevice_IOChannelCount, (UInt32)theValue, memory_order_relaxed);
+				atomic_store_explicit(&gDevice2_IOChannelCount, (UInt32)theValue, memory_order_relaxed);
 			}
 		}
 		CFRelease(theSettingsData);
@@ -972,11 +982,14 @@ static OSStatus	BlackHole_PerformDeviceConfigurationChange(AudioServerPlugInDriv
             break;
         case ChangeAction_SetChannelCount:
             {
-                //	IO is stopped by the HAL while this runs. The ring buffer is always allocated
-                //	for kNumber_Of_Channels, so only the stride changes; clear it so no audio
-                //	recorded with the old stride is ever read back with the new one.
+                //	The HAL stops IO on THIS device while this runs (the other device may still be
+                //	running). The ring buffer is always allocated for kNumber_Of_Channels, so only
+                //	the stride changes; clear it so no audio recorded with the old stride is ever
+                //	read back with the new one.
                 pthread_mutex_lock(&gPlugIn_StateMutex);
                 gChannelCount = gRequestedChannelCount;
+                atomic_store_explicit(inDeviceObjectID == kObjectID_Device2 ? &gDevice2_IOChannelCount : &gDevice_IOChannelCount,
+                                      gChannelCount, memory_order_relaxed);
                 if(gRingBuffer != NULL)
                 {
                     vDSP_vclr(gRingBuffer, 1, kRing_Buffer_Frame_Size * kNumber_Of_Channels);
@@ -4670,9 +4683,10 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
 	FailWithAction(inDeviceObjectID != kObjectID_Device && inDeviceObjectID != kObjectID_Device2, theAnswer = kAudioHardwareBadObjectError, Done, "BlackHole_DoIOOperation: bad device ID");
 	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "BlackHole_DoIOOperation: bad stream ID");
 
-    // WaveCast: active channel count = interleave stride. The HAL stops IO during a channel-count
-    // change, so it is constant for the duration of this call.
-    const UInt32 theChannels = gChannelCount;
+    // WaveCast: this device's interleave stride (see gDevice_IOChannelCount). The HAL stops IO on
+    // a device while it reconfigures, so it is constant for the duration of this call.
+    const UInt32 theChannels = atomic_load_explicit(inDeviceObjectID == kObjectID_Device2 ? &gDevice2_IOChannelCount : &gDevice_IOChannelCount,
+                                                    memory_order_relaxed);
 
     // Calculate the ring buffer offsets and splits.
     UInt64 mSampleTime = inOperationID == kAudioServerPlugInIOOperationReadInput ? inIOCycleInfo->mInputTime.mSampleTime : inIOCycleInfo->mOutputTime.mSampleTime;
