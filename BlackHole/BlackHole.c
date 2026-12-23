@@ -4750,7 +4750,8 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
             // Clear the ring buffer.
             if (!isBufferClear)
             {
-                vDSP_vclr(gRingBuffer, 1, kRing_Buffer_Frame_Size * kNumber_Of_Channels);
+                // Only the part this stride writes; a channel-count change clears the whole ring.
+                vDSP_vclr(gRingBuffer, 1, kRing_Buffer_Frame_Size * theChannels);
                 isBufferClear = true;
             }
         }
