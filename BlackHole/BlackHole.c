@@ -242,38 +242,38 @@ struct ObjectInfo {
 #define                             kNumber_Of_Channels                 2
 #endif
 
-//	WaveCast: kNumber_Of_Channels is the MAXIMUM channel count. It sizes the ring buffer and is
+//	kNumber_Of_Channels is the MAXIMUM channel count. It sizes the ring buffer and is
 //	baked into the device UID, so the UID never changes. The ACTIVE channel count (what the
 //	streams report) is switchable at runtime through the custom device property
-//	kWaveCast_PropertyChannelCount ('wcch', a CFNumber) and persisted in plug-in storage.
+//	kPlugIn_PropertyChannelCount ('wcch', a CFNumber) and persisted in plug-in storage.
 #ifndef kDefault_Channels
 #define                             kDefault_Channels                   kNumber_Of_Channels
 #endif
-#define                             kWaveCast_PropertyChannelCount      'wcch'
-#define                             kWaveCast_ChannelCountStorageKey    CFSTR("channel count")
+#define                             kPlugIn_PropertyChannelCount      'wcch'
+#define                             kPlugIn_ChannelCountStorageKey    CFSTR("channel count")
 
-//	WaveCast: default speaker labels, in the bed order the app routes 1:1 by default
+//	Default speaker labels in Atmos bed order
 //	(kAudioChannelLayoutTag_Atmos_7_1_4 / _9_1_6). Up to 12 channels → the 7.1.4 prefix,
 //	more → the 9.1.6 prefix. Both start L R C LFE Ls Rs Rls Rrs, so stereo / 5.1 / 7.1
 //	players land on the same channels either way. Channels past the table are discrete.
-static const AudioChannelLabel kWaveCast_Labels_714[] = {
+static const AudioChannelLabel kDefault_Labels_714[] = {
 	kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_LFEScreen,
 	kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight,
 	kAudioChannelLabel_VerticalHeightLeft, kAudioChannelLabel_VerticalHeightRight, kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_RightTopRear,
 };
-static const AudioChannelLabel kWaveCast_Labels_916[] = {
+static const AudioChannelLabel kDefault_Labels_916[] = {
 	kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_LFEScreen,
 	kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight,
 	kAudioChannelLabel_LeftWide, kAudioChannelLabel_RightWide, kAudioChannelLabel_VerticalHeightLeft, kAudioChannelLabel_VerticalHeightRight,
 	kAudioChannelLabel_LeftTopMiddle, kAudioChannelLabel_RightTopMiddle, kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_RightTopRear,
 };
 
-static AudioChannelLabel WaveCast_DefaultLabel(UInt32 inChannelCount, UInt32 inIndex)
+static AudioChannelLabel BlackHole_DefaultChannelLabel(UInt32 inChannelCount, UInt32 inIndex)
 {
-	const Boolean theUse916 = inChannelCount > sizeof(kWaveCast_Labels_714) / sizeof(kWaveCast_Labels_714[0]);
-	const AudioChannelLabel* theTable = theUse916 ? kWaveCast_Labels_916 : kWaveCast_Labels_714;
-	const UInt32 theTableSize = theUse916 ? sizeof(kWaveCast_Labels_916) / sizeof(kWaveCast_Labels_916[0])
-	                                      : sizeof(kWaveCast_Labels_714) / sizeof(kWaveCast_Labels_714[0]);
+	const Boolean theUse916 = inChannelCount > sizeof(kDefault_Labels_714) / sizeof(kDefault_Labels_714[0]);
+	const AudioChannelLabel* theTable = theUse916 ? kDefault_Labels_916 : kDefault_Labels_714;
+	const UInt32 theTableSize = theUse916 ? sizeof(kDefault_Labels_916) / sizeof(kDefault_Labels_916[0])
+	                                      : sizeof(kDefault_Labels_714) / sizeof(kDefault_Labels_714[0]);
 	return inIndex < theTableSize ? theTable[inIndex] : (kAudioChannelLabel_Discrete_0 | inIndex);
 }
 
@@ -308,7 +308,7 @@ static Float64                      gDevice_SampleRate                  = 48000.
 static Float64                      gDevice_RequestedSampleRate         = 0.0;
 static UInt32                       gChannelCount                       = kDefault_Channels;
 static UInt32                       gRequestedChannelCount              = kDefault_Channels;
-//	WaveCast: interleave stride DoIOOperation uses, one per device. Device and Device2 share the
+//	Interleave stride DoIOOperation uses, one per device. Device and Device2 share the
 //	streams and gChannelCount, but the HAL reconfigures (and stops IO on) one device at a time.
 //	Each device's stride changes only in its own PerformDeviceConfigurationChange, so it always
 //	matches the buffers the HAL hands that device, and a client still running on the other device
@@ -827,9 +827,9 @@ static OSStatus	BlackHole_Initialize(AudioServerPlugInDriverRef inDriver, AudioS
 		CFRelease(theSettingsData);
 	}
 	
-	//	WaveCast: restore the active channel count
+	//	restore the active channel count
 	theSettingsData = NULL;
-	gPlugIn_Host->CopyFromStorage(gPlugIn_Host, kWaveCast_ChannelCountStorageKey, &theSettingsData);
+	gPlugIn_Host->CopyFromStorage(gPlugIn_Host, kPlugIn_ChannelCountStorageKey, &theSettingsData);
 	if(theSettingsData != NULL)
 	{
 		if(CFGetTypeID(theSettingsData) == CFNumberGetTypeID())
@@ -1026,9 +1026,9 @@ static OSStatus	BlackHole_PerformDeviceConfigurationChange(AudioServerPlugInDriv
                 //	The HAL works out the stream-format changes itself; custom properties are ours to announce.
                 dispatch_async(gPlugIn_HostQueue, ^{
                     CFNumberRef theNumber = CFNumberCreate(NULL, kCFNumberSInt32Type, &theCount);
-                    gPlugIn_Host->WriteToStorage(gPlugIn_Host, kWaveCast_ChannelCountStorageKey, theNumber);
+                    gPlugIn_Host->WriteToStorage(gPlugIn_Host, kPlugIn_ChannelCountStorageKey, theNumber);
                     CFRelease(theNumber);
-                    AudioObjectPropertyAddress theAddress = { kWaveCast_PropertyChannelCount, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+                    AudioObjectPropertyAddress theAddress = { kPlugIn_PropertyChannelCount, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
                     gPlugIn_Host->PropertiesChanged(gPlugIn_Host, inDeviceObjectID, 1, &theAddress);
                 });
             }
@@ -2315,7 +2315,7 @@ static Boolean	BlackHole_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, 
 		case kAudioDevicePropertyIcon:
 		case kAudioDevicePropertyStreams:
 		case kAudioObjectPropertyCustomPropertyInfoList:
-		case kWaveCast_PropertyChannelCount:
+		case kPlugIn_PropertyChannelCount:
 			theAnswer = true;
 			break;
 			
@@ -2384,7 +2384,7 @@ static OSStatus	BlackHole_IsDevicePropertySettable(AudioServerPlugInDriverRef in
 			break;
 		
 		case kAudioDevicePropertyNominalSampleRate:
-		case kWaveCast_PropertyChannelCount:
+		case kPlugIn_PropertyChannelCount:
 			*outIsSettable = true;
 			break;
 		
@@ -2525,7 +2525,7 @@ static OSStatus	BlackHole_GetDevicePropertyDataSize(AudioServerPlugInDriverRef i
 			*outDataSize = sizeof(AudioServerPlugInCustomPropertyInfo);
 			break;
 
-		case kWaveCast_PropertyChannelCount:
+		case kPlugIn_PropertyChannelCount:
 			*outDataSize = sizeof(CFPropertyListRef);
 			break;
 
@@ -2936,7 +2936,7 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 
 		case kAudioDevicePropertyPreferredChannelLayout:
 			//	This property returns the default AudioChannelLayout to use for the device
-			//	by default. WaveCast: labelled in Atmos bed order, see WaveCast_DefaultLabel().
+			//	by default, labelled in Atmos bed order (see BlackHole_DefaultChannelLabel()).
 			{
 				//	Read the channel count once under the state lock: PerformDeviceConfigurationChange can
 				//	change it on another thread, and the size check and the loop must agree.
@@ -2952,7 +2952,7 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = theChannelCount;
 				for(theItemIndex = 0; theItemIndex < theChannelCount; ++theItemIndex)
 				{
-					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = WaveCast_DefaultLabel(theChannelCount, theItemIndex);
+					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = BlackHole_DefaultChannelLabel(theChannelCount, theItemIndex);
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelFlags = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[0] = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[1] = 0;
@@ -2984,16 +2984,16 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 			break;
 
 		case kAudioObjectPropertyCustomPropertyInfoList:
-			//	WaveCast: declares 'wcch' so the HAL marshals it as a CFPropertyList.
+			//	Declares 'wcch' so the HAL marshals it as a CFPropertyList.
 			FailWithAction(inDataSize < sizeof(AudioServerPlugInCustomPropertyInfo), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for kAudioObjectPropertyCustomPropertyInfoList");
-			((AudioServerPlugInCustomPropertyInfo*)outData)->mSelector = kWaveCast_PropertyChannelCount;
+			((AudioServerPlugInCustomPropertyInfo*)outData)->mSelector = kPlugIn_PropertyChannelCount;
 			((AudioServerPlugInCustomPropertyInfo*)outData)->mPropertyDataType = kAudioServerPlugInCustomPropertyDataTypeCFPropertyList;
 			((AudioServerPlugInCustomPropertyInfo*)outData)->mQualifierDataType = kAudioServerPlugInCustomPropertyDataTypeNone;
 			*outDataSize = sizeof(AudioServerPlugInCustomPropertyInfo);
 			break;
 
-		case kWaveCast_PropertyChannelCount:
-			//	WaveCast: the active channel count as a CFNumber (caller releases it).
+		case kPlugIn_PropertyChannelCount:
+			//	The active channel count as a CFNumber (caller releases it).
 			{
 				FailWithAction(inDataSize < sizeof(CFPropertyListRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for the channel count");
 				pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -3056,8 +3056,8 @@ static OSStatus	BlackHole_SetDevicePropertyData(AudioServerPlugInDriverRef inDri
 			}
 			break;
 
-		case kWaveCast_PropertyChannelCount:
-			//	WaveCast: switch the active channel count (1…kNumber_Of_Channels) through the
+		case kPlugIn_PropertyChannelCount:
+			//	Switch the active channel count (1…kNumber_Of_Channels) through the
 			//	RequestConfigChange/PerformConfigChange machinery, like the sample rate.
 			{
 				FailWithAction(inDataSize != sizeof(CFPropertyListRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_SetDevicePropertyData: wrong size for the channel count");
@@ -4714,7 +4714,7 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
 	FailWithAction(inDeviceObjectID != kObjectID_Device && inDeviceObjectID != kObjectID_Device2, theAnswer = kAudioHardwareBadObjectError, Done, "BlackHole_DoIOOperation: bad device ID");
 	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "BlackHole_DoIOOperation: bad stream ID");
 
-    // WaveCast: this device's interleave stride (see gDevice_IOChannelCount). The HAL stops IO on
+    // This device's interleave stride (see gDevice_IOChannelCount). The HAL stops IO on
     // a device while it reconfigures, so it is constant for the duration of this call.
     const UInt32 theChannels = atomic_load_explicit(inDeviceObjectID == kObjectID_Device2 ? &gDevice2_IOChannelCount : &gDevice_IOChannelCount,
                                                     memory_order_relaxed);
