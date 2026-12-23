@@ -2938,15 +2938,21 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
 			//	This property returns the default AudioChannelLayout to use for the device
 			//	by default. WaveCast: labelled in Atmos bed order, see WaveCast_DefaultLabel().
 			{
+				//	Read the channel count once under the state lock: PerformDeviceConfigurationChange can
+				//	change it on another thread, and the size check and the loop must agree.
+				pthread_mutex_lock(&gPlugIn_StateMutex);
+				const UInt32 theChannelCount = gChannelCount;
+				pthread_mutex_unlock(&gPlugIn_StateMutex);
+
 				//	calculate how big the
-				UInt32 theACLSize = offsetof(AudioChannelLayout, mChannelDescriptions) + (gChannelCount * sizeof(AudioChannelDescription));
+				UInt32 theACLSize = offsetof(AudioChannelLayout, mChannelDescriptions) + (theChannelCount * sizeof(AudioChannelDescription));
 				FailWithAction(inDataSize < theACLSize, theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelLayout for the device");
 				((AudioChannelLayout*)outData)->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
 				((AudioChannelLayout*)outData)->mChannelBitmap = 0;
-				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = gChannelCount;
-				for(theItemIndex = 0; theItemIndex < gChannelCount; ++theItemIndex)
+				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = theChannelCount;
+				for(theItemIndex = 0; theItemIndex < theChannelCount; ++theItemIndex)
 				{
-					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = WaveCast_DefaultLabel(gChannelCount, theItemIndex);
+					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelLabel = WaveCast_DefaultLabel(theChannelCount, theItemIndex);
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelFlags = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[0] = 0;
 					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[1] = 0;
